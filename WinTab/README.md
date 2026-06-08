@@ -1,76 +1,97 @@
 # WinTab
 
-WinTab is a lightweight macOS window switcher for a Windows-like `Command+Tab`
-workflow:
+WinTab is a lightweight macOS menu bar app that brings a Windows-like app/window
+switching workflow to Mac.
 
-- Hold `Command`, press `Tab` to move forward.
-- Hold `Command`, press `Shift+Tab` to move backward.
-- Release `Command` to switch to the selected window.
-- Press `Esc` while the switcher is open to cancel.
+It focuses on one thing first: fast `Command+Tab` window switching without
+window thumbnails, screen recording, or heavy background polling.
 
-It is a standalone macOS menu bar app. The app is intentionally lightweight: no
-window thumbnails, no screen recording permission, and no continuous window
-polling.
+## What It Does
 
-## Run
+- Switch windows with a Windows-style flow:
+  - Hold `Command`
+  - Press `Tab` to move forward
+  - Press `Shift+Tab` to move backward
+  - Release `Command` to switch
+  - Press `Esc` to cancel
+- Shows a compact horizontal switcher bar with app icons and names.
+- Supports switching to visible, minimized, and hidden app windows.
+- Provides a searchable blacklist so selected apps can be excluded from the
+  switcher.
+- Runs as a small menu bar app.
+- Requires Accessibility permission only.
+
+## Optional Features
+
+These features are off by default and can be enabled from `设置...` in the menu
+bar:
+
+- Chrome tab-strip right click: right-click in the Chrome tab strip to close the
+  active tab.
+- Dock click toggle: click the current foreground app's Dock icon to hide or
+  minimize it.
+- Dock toggle mode: choose between `隐藏应用` and `最小化窗口`.
+- Debug logging for troubleshooting.
+
+WinTab does not use screenshots, window thumbnails, screen recording, Dock hover
+previews, or continuous full-window polling.
+
+## Install
+
+Download the release zip, unzip it, and move `WinTab.app` to `/Applications`.
+
+On first launch, allow WinTab in:
+
+```text
+System Settings -> Privacy & Security -> Accessibility
+```
+
+This permission is required for keyboard interception and window focus control.
+
+## Build Locally
 
 ```bash
+cd WinTab
 ./script/build_and_run.sh
 ```
 
-Use `./script/build_and_run.sh --verify` to build, launch, and confirm the app
-process is running.
+Verify launch:
 
-## Package
+```bash
+./script/build_and_run.sh --verify
+```
+
+Create a release zip:
 
 ```bash
 ./script/build_and_run.sh --package
 ```
 
-This creates:
+The package is written to:
 
 ```text
 release/WinTab-0.1.0-macOS.zip
 ```
 
-The package contains `WinTab.app` with a generated `.icns` app icon and local
-ad-hoc signature.
+## Requirements
 
-## Permissions
+- macOS 14 or later
+- Apple Silicon Mac
+- Xcode / Swift toolchain for local builds
 
-WinTab requires macOS Accessibility permission so it can intercept
-`Command+Tab` and focus the selected window. When first launched, allow WinTab in:
+## Notes
 
-System Settings -> Privacy & Security -> Accessibility
-
-The app is ad-hoc signed for local use, so rebuilding may require confirming the
-permission again.
-
-## Blacklist
-
-Open the WinTab menu bar icon and choose `设置...` to hide specific apps from the
-switcher. The app list is searchable and includes regular foreground apps first,
-then accessory/background apps. The blacklist is stored by bundle identifier when
-available, with app name fallback for apps that do not expose one.
-
-## Extra Features
-
-The settings window also includes two optional features. They are off by default
-to avoid changing system behavior unexpectedly:
-
-- Chrome tab strip right-click closes the active tab when the pointer is in the
-  Chrome tab strip.
-- Dock icon click toggles app visibility. The mode can be `隐藏应用` or
-  `最小化窗口`.
-
-Neither feature uses screenshots, window thumbnails, or screen recording.
+The current local build is ad-hoc signed and not notarized. If you distribute it
+publicly, macOS may show a Gatekeeper warning until the app is signed with an
+Apple Developer ID and notarized.
 
 ## Logo
 
-The logo source is in `Design/WinTabLogo.svg`. The runtime status bar icon uses
-the same three-tab switch mark as a monochrome template image.
+The logo source is in:
 
-## Distribution Notes
+```text
+Design/WinTabLogo.svg
+```
 
-This local build is ad-hoc signed and not notarized. On another Mac, macOS may
-show a Gatekeeper warning until the app is notarized with an Apple Developer ID.
+The runtime status bar icon uses the same three-tab switch mark as a monochrome
+template image.
