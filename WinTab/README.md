@@ -1,54 +1,52 @@
 # WinTab
 
-WinTab is a lightweight macOS menu bar app that brings a Windows-like app/window
-switching workflow to Mac.
+**WinTab 是一个轻量 macOS 菜单栏工具，为 Mac 带来接近 Windows `Alt+Tab` 的窗口切换手感。**  
+**WinTab is a lightweight macOS menu bar app that brings a Windows-like `Alt+Tab` switching experience to Mac.**
 
-It focuses on one thing first: fast `Command+Tab` window switching without
-window thumbnails, screen recording, or heavy background polling.
+Search keywords: `Alt+Tab`, `AltTab`, `alt+table`, `macOS window switcher`, `Command+Tab`, `Chrome right click close tab`, `Chrome 右键关闭标签页`, `Mac 窗口切换`.
 
-## What It Does
+## 能做什么 / What It Does
 
-- Switch windows with a Windows-style flow:
-  - Hold `Command`
-  - Press `Tab` to move forward
-  - Press `Shift+Tab` to move backward
-  - Release `Command` to switch
-  - Press `Esc` to cancel
-- Shows a compact horizontal switcher bar with app icons and names.
-- Supports switching to visible, minimized, and hidden app windows.
-- Provides a searchable blacklist so selected apps can be excluded from the
-  switcher.
-- Runs as a small menu bar app.
-- Requires Accessibility permission only.
+- Windows 风格窗口切换：按住 `Command`，点 `Tab` 选择，松开 `Command` 立即切换。
+- Windows-like switching: hold `Command`, press `Tab`, release `Command` to switch.
+- 横向极简切换栏：只显示应用图标和名称，不显示缩略图。
+- Minimal horizontal switcher bar with app icons and names only.
+- 支持可见、最小化、隐藏状态下的窗口。
+- Supports visible, minimized, and hidden app windows.
+- 应用黑名单：排除不想出现在切换器里的 App。
+- Searchable app blacklist.
+- 只需要辅助功能权限，不申请屏幕录制权限。
+- Requires Accessibility permission only, no screen recording permission.
 
-## Optional Features
+## 可选功能 / Optional Features
 
-These features are off by default and can be enabled from `设置...` in the menu
-bar:
+这些功能默认关闭，可在菜单栏 `设置...` 中开启。  
+These features are off by default and can be enabled from `设置...` in the menu bar.
 
-- Chrome tab-strip right click: right-click in the Chrome tab strip to close the
-  active tab.
-- Dock click toggle: click the current foreground app's Dock icon to hide or
-  minimize it.
-- Dock toggle mode: choose between `隐藏应用` and `最小化窗口`.
-- Debug logging for troubleshooting.
+- Chrome 标签栏右键关闭当前标签页 / Chrome tab-strip right-click closes the active tab.
+- Dock 图标点击隐藏或最小化当前前台应用 / Dock icon click toggles app visibility.
+- Dock 行为模式：`隐藏应用` 或 `最小化窗口` / Dock mode: hide or minimize.
+- 调试日志 / Debug logging.
 
-WinTab does not use screenshots, window thumbnails, screen recording, Dock hover
-previews, or continuous full-window polling.
+WinTab 不做窗口缩略图、不做 Dock 悬停预览、不申请屏幕录制权限、不持续轮询全系统窗口。  
+WinTab does not use screenshots, window thumbnails, screen recording, Dock hover previews, or continuous global window polling.
 
-## Install
+## 安装 / Install
 
+下载 release zip，解压后把 `WinTab.app` 拖到 `/Applications`。  
 Download the release zip, unzip it, and move `WinTab.app` to `/Applications`.
 
-On first launch, allow WinTab in:
+首次启动后，允许辅助功能权限。  
+On first launch, allow Accessibility permission:
 
 ```text
 System Settings -> Privacy & Security -> Accessibility
 ```
 
+这个权限用于拦截快捷键、读取窗口状态、聚焦选中的窗口。  
 This permission is required for keyboard interception and window focus control.
 
-## Build Locally
+## 本地构建 / Build Locally
 
 ```bash
 cd WinTab
