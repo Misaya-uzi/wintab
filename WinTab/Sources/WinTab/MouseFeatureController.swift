@@ -120,7 +120,6 @@ final class MouseFeatureController {
         guard preferences.enableDockClickToggle else { return false }
 
         let points = candidatePoints(for: event)
-        guard points.contains(where: isNearScreenEdge(_:)) else { return false }
         guard let targetApp = dockTargetApp(at: points) else { return false }
         guard shouldInterceptDockClick(for: targetApp) else {
             logDebug("Dock click passed through for \(targetApp.localizedName ?? "unknown")")
@@ -239,18 +238,6 @@ final class MouseFeatureController {
         }
     }
 
-    private func isNearScreenEdge(_ point: CGPoint) -> Bool {
-        let band: CGFloat = 110
-        return NSScreen.screens.contains { screen in
-            let frame = screen.frame
-            guard frame.insetBy(dx: -2, dy: -2).contains(point) else { return false }
-            return point.y <= frame.minY + band ||
-                point.y >= frame.maxY - band ||
-                point.x <= frame.minX + band ||
-                point.x >= frame.maxX - band
-        }
-    }
-
     private func dockTargetApp(at points: [CGPoint]) -> NSRunningApplication? {
         let systemWide = AXUIElementCreateSystemWide()
 
@@ -270,6 +257,11 @@ final class MouseFeatureController {
         var current: AXUIElement? = element
         for _ in 0..<5 {
             guard let candidate = current else { break }
+            guard isDockElement(candidate) else {
+                guard let parent = AXHelpers.attribute(candidate, kAXParentAttribute) else { break }
+                current = (parent as! AXUIElement)
+                continue
+            }
 
             if let url = AXHelpers.attribute(candidate, "AXURL") as? URL,
                let app = runningApp(forBundleURL: url) {
@@ -292,6 +284,12 @@ final class MouseFeatureController {
             current = (parent as! AXUIElement)
         }
         return nil
+    }
+
+    private func isDockElement(_ element: AXUIElement) -> Bool {
+        var pid: pid_t = 0
+        guard AXUIElementGetPid(element, &pid) == .success else { return false }
+        return NSRunningApplication(processIdentifier: pid)?.bundleIdentifier == "com.apple.dock"
     }
 
     private func runningApp(forBundleURL url: URL) -> NSRunningApplication? {

@@ -14,14 +14,15 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
     private var settingsWindowController: SettingsWindowController?
     private var statusItem: NSStatusItem?
     private var permissionTimer: Timer?
+    private var permissionPromptShown = false
 
     func applicationDidFinishLaunching(_ notification: Notification) {
         NSApp.setActivationPolicy(.accessory)
         NSApp.applicationIconImage = WinTabLogo.appIconImage()
         setupStatusItem()
-        startWhenTrusted()
+        startWhenTrusted(showPrompt: true)
         permissionTimer = Timer.scheduledTimer(withTimeInterval: 2.0, repeats: true) { [weak self] _ in
-            self?.startWhenTrusted()
+            self?.startWhenTrusted(showPrompt: false)
         }
     }
 
@@ -45,9 +46,11 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         statusItem = item
     }
 
-    private func startWhenTrusted() {
+    private func startWhenTrusted(showPrompt: Bool) {
         guard AXIsProcessTrusted() else {
-            showPermissionWindow()
+            if showPrompt {
+                showPermissionWindow()
+            }
             return
         }
 
@@ -65,13 +68,19 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         let keyboardStarted = keyboardController?.start() != false
         let mouseStarted = mouseFeatureController?.start() != false
         if !keyboardStarted || !mouseStarted {
-            showPermissionWindow()
+            if showPrompt {
+                showPermissionWindow()
+            }
         } else {
             logger.info("WinTab ready")
         }
     }
 
     @objc private func showPermissionWindow() {
+        if permissionPromptShown, permissionWindowController?.window?.isVisible == true {
+            return
+        }
+        permissionPromptShown = true
         if permissionWindowController == nil {
             permissionWindowController = PermissionsWindowController()
         }
