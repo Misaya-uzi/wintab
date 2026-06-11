@@ -6,7 +6,7 @@ APP_NAME="WinTab"
 BUNDLE_ID="com.sunshine.wintab"
 CONFIGURATION="debug"
 MODE="${1:-run}"
-VERSION="0.1.0"
+VERSION="0.1.1"
 
 if [[ "$MODE" == "--package" || "$MODE" == "package" ]]; then
   CONFIGURATION="release"

@@ -7,7 +7,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
     private let preferences = PreferencesStore()
     private lazy var enumerator = WindowEnumerator(preferences: preferences)
     private let panel = SwitcherPanel()
-    private let focuser = WindowFocuser()
+    private lazy var focuser = WindowFocuser(preferences: preferences)
     private var keyboardController: KeyboardController?
     private var mouseFeatureController: MouseFeatureController?
     private var permissionWindowController: PermissionsWindowController?

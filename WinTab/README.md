@@ -13,8 +13,8 @@ Search keywords: `Alt+Tab`, `AltTab`, `alt+table`, `macOS window switcher`, `Com
 - Minimal horizontal switcher bar with app icons and names only.
 - 支持可见、最小化、隐藏状态下的窗口。
 - Supports visible, minimized, and hidden app windows.
-- 应用黑名单：排除不想出现在切换器里的 App。
-- Searchable app blacklist.
+- 应用黑名单/白名单：排除不想出现的 App，也可以固定常用 App。
+- Searchable app blacklist and whitelist.
 - 只需要辅助功能权限，不申请屏幕录制权限。
 - Requires Accessibility permission only, no screen recording permission.
 
@@ -24,9 +24,9 @@ Search keywords: `Alt+Tab`, `AltTab`, `alt+table`, `macOS window switcher`, `Com
 These features are off by default and can be enabled from `设置...` in the menu bar.
 
 - Chrome 标签栏右键关闭当前标签页 / Chrome tab-strip right-click closes the active tab.
-- Dock 图标点击隐藏或最小化当前前台应用 / Dock icon click toggles app visibility.
-- Dock 行为模式：`隐藏应用` 或 `最小化窗口` / Dock mode: hide or minimize.
-- 调试日志 / Debug logging.
+- Dock 当前应用单击隐藏 / Dock click-to-hide for the current foreground app.
+- 白名单预加载常用 App / Whitelist commonly used apps into the switcher.
+- 慢操作性能日志和调试日志 / Slow-operation performance logging and debug logging.
 
 WinTab 不做窗口缩略图、不做 Dock 悬停预览、不申请屏幕录制权限、不持续轮询全系统窗口。  
 WinTab does not use screenshots, window thumbnails, screen recording, Dock hover previews, or continuous global window polling.
@@ -68,7 +68,7 @@ Create a release zip:
 The package is written to:
 
 ```text
-release/WinTab-0.1.0-macOS.zip
+release/WinTab-0.1.1-macOS.zip
 ```
 
 ## Requirements

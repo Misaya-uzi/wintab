@@ -1,13 +1,17 @@
 import AppKit
+import OSLog
 
 final class SwitcherPanel {
+    private let logger = Logger(subsystem: PerformanceLog.subsystem, category: "ui")
     private var panel: NSPanel?
     private var itemViews: [SwitcherItemView] = []
+    private var visibleIndices: [Int] = []
+    private var visibleStart: Int = 0
     private(set) var windows: [WindowInfo] = []
     private(set) var selectedIndex: Int = 0
 
-    private let itemWidth: CGFloat = 86
-    private let itemHeight: CGFloat = 74
+    private let itemWidth: CGFloat = 110
+    private let itemHeight: CGFloat = 102
     private let itemGap: CGFloat = 4
     private let panelPadding: CGFloat = 8
 
@@ -32,12 +36,21 @@ final class SwitcherPanel {
     func moveSelection(by offset: Int) {
         guard !windows.isEmpty else { return }
         selectedIndex = (selectedIndex + offset + windows.count) % windows.count
+        let maxItems = min(windows.count, maxVisibleItems())
+        let nextVisibleStart = visibleWindowStart(maxItems: maxItems)
+        if panel != nil, nextVisibleStart == visibleStart, !itemViews.isEmpty {
+            updateSelectionStates()
+            return
+        }
         render()
     }
 
     func close() {
         panel?.orderOut(nil)
         windows = []
+        itemViews = []
+        visibleIndices = []
+        visibleStart = 0
         selectedIndex = 0
     }
 
@@ -59,8 +72,10 @@ final class SwitcherPanel {
     }
 
     private func render() {
+        let startTime = CFAbsoluteTimeGetCurrent()
         guard let panel else { return }
         itemViews.removeAll()
+        visibleIndices.removeAll()
 
         let maxItems = min(windows.count, maxVisibleItems())
         let contentWidth = CGFloat(maxItems) * itemWidth + CGFloat(max(maxItems - 1, 0)) * itemGap
@@ -78,6 +93,7 @@ final class SwitcherPanel {
         container.layer?.borderColor = NSColor.white.withAlphaComponent(0.10).cgColor
 
         let start = visibleWindowStart(maxItems: maxItems)
+        visibleStart = start
         let visible = Array(windows[start..<min(start + maxItems, windows.count)])
 
         for (itemOffset, window) in visible.enumerated() {
@@ -88,9 +104,31 @@ final class SwitcherPanel {
             item.isSelected = absoluteIndex == selectedIndex
             container.addSubview(item)
             itemViews.append(item)
+            visibleIndices.append(absoluteIndex)
         }
 
         panel.contentView = container
+        PerformanceLog.logIfSlow(
+            logger,
+            operation: "renderSwitcher",
+            start: startTime,
+            thresholdMs: 16,
+            details: "items=\(visible.count) total=\(windows.count)"
+        )
+    }
+
+    private func updateSelectionStates() {
+        let startTime = CFAbsoluteTimeGetCurrent()
+        for (view, absoluteIndex) in zip(itemViews, visibleIndices) {
+            view.isSelected = absoluteIndex == selectedIndex
+        }
+        PerformanceLog.logIfSlow(
+            logger,
+            operation: "updateSelection",
+            start: startTime,
+            thresholdMs: 8,
+            details: "items=\(itemViews.count)"
+        )
     }
 
     private func maxVisibleItems() -> Int {
@@ -126,6 +164,7 @@ final class SwitcherItemView: NSView {
 
     var isSelected: Bool = false {
         didSet {
+            guard oldValue != isSelected else { return }
             needsDisplay = true
             appLabel.textColor = isSelected ? .white : .labelColor
         }
@@ -140,9 +179,10 @@ final class SwitcherItemView: NSView {
         addSubview(iconView)
 
         appLabel.stringValue = window.appName
-        appLabel.font = .systemFont(ofSize: 15, weight: .semibold)
+        appLabel.font = .systemFont(ofSize: 11, weight: .medium)
         appLabel.alignment = .center
-        appLabel.lineBreakMode = .byTruncatingTail
+        appLabel.lineBreakMode = .byWordWrapping
+        appLabel.maximumNumberOfLines = 2
         addSubview(appLabel)
     }
 
@@ -152,23 +192,25 @@ final class SwitcherItemView: NSView {
 
     override func layout() {
         super.layout()
-        iconView.frame = NSRect(x: bounds.midX - 22, y: 25, width: 44, height: 44)
-        appLabel.frame = NSRect(x: 5, y: 5, width: bounds.width - 10, height: 16)
+        // Icon: 52×52 centred in the upper portion
+        iconView.frame = NSRect(x: bounds.midX - 26, y: 40, width: 52, height: 52)
+        // Two-line label at the bottom, word-wraps at spaces
+        appLabel.frame = NSRect(x: 4, y: 4, width: bounds.width - 8, height: 34)
     }
 
     override func draw(_ dirtyRect: NSRect) {
         super.draw(dirtyRect)
         if isSelected {
             let capsule = NSBezierPath(
-                roundedRect: NSRect(x: bounds.midX - 30, y: 20, width: 60, height: 54),
-                xRadius: 9,
-                yRadius: 9
+                roundedRect: NSRect(x: bounds.midX - 44, y: 6, width: 88, height: 88),
+                xRadius: 10,
+                yRadius: 10
             )
             NSColor.controlAccentColor.withAlphaComponent(0.18).setFill()
             capsule.fill()
 
             let underline = NSBezierPath(
-                roundedRect: NSRect(x: bounds.midX - 17, y: 1, width: 34, height: 3),
+                roundedRect: NSRect(x: bounds.midX - 26, y: 1, width: 52, height: 3),
                 xRadius: 1.5,
                 yRadius: 1.5
             )

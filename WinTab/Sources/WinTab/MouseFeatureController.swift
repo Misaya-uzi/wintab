@@ -14,23 +14,51 @@ final class MouseFeatureController {
     private let logger = Logger(subsystem: "com.sunshine.wintab", category: "mouse")
     private var eventTap: CFMachPort?
     private var runLoopSource: CFRunLoopSource?
+    private var activeEventMask: CGEventMask = 0
     private var lastChromeCloseTime: CFAbsoluteTime = 0
     private var lastDockToggleTime: CFAbsoluteTime = 0
     private var pendingDockClick: PendingDockClick?
 
     init(preferences: PreferencesStore) {
         self.preferences = preferences
+        NotificationCenter.default.addObserver(
+            self,
+            selector: #selector(settingsDidChange),
+            name: PreferencesStore.settingsDidChange,
+            object: nil
+        )
+    }
+
+    deinit {
+        NotificationCenter.default.removeObserver(self)
+        stop()
     }
 
     func start() -> Bool {
-        if eventTap != nil {
+        start(restartIfNeeded: false)
+    }
+
+    private func start(restartIfNeeded: Bool) -> Bool {
+        let eventMask = desiredEventMask()
+        guard eventMask != 0 else {
+            stop()
+            logger.info("Mouse feature event tap skipped because all mouse features are disabled")
             return true
         }
 
-        let eventMask =
-            (CGEventMask(1) << CGEventMask(CGEventType.rightMouseDown.rawValue)) |
-            (CGEventMask(1) << CGEventMask(CGEventType.leftMouseDown.rawValue)) |
-            (CGEventMask(1) << CGEventMask(CGEventType.leftMouseUp.rawValue))
+        if eventTap != nil {
+            if activeEventMask == eventMask {
+                return true
+            }
+            guard restartIfNeeded else {
+                return true
+            }
+            stop()
+        }
+
+        if eventTap != nil {
+            return true
+        }
 
         let callback: CGEventTapCallBack = { _, type, event, userInfo in
             guard let userInfo else { return Unmanaged.passUnretained(event) }
@@ -60,6 +88,7 @@ final class MouseFeatureController {
         CFRunLoopAddSource(CFRunLoopGetMain(), source, .commonModes)
         eventTap = tap
         runLoopSource = source
+        activeEventMask = eventMask
         enableEventTap()
         logger.info("Mouse feature event tap started")
         return true
@@ -74,6 +103,23 @@ final class MouseFeatureController {
         }
         runLoopSource = nil
         eventTap = nil
+        activeEventMask = 0
+    }
+
+    @objc private func settingsDidChange() {
+        _ = start(restartIfNeeded: true)
+    }
+
+    private func desiredEventMask() -> CGEventMask {
+        var eventMask: CGEventMask = 0
+        if preferences.enableChromeRightClickClosing {
+            eventMask |= CGEventMask(1) << CGEventMask(CGEventType.rightMouseDown.rawValue)
+        }
+        if preferences.enableDockClickToggle {
+            eventMask |= CGEventMask(1) << CGEventMask(CGEventType.leftMouseDown.rawValue)
+            eventMask |= CGEventMask(1) << CGEventMask(CGEventType.leftMouseUp.rawValue)
+        }
+        return eventMask
     }
 
     private func handle(type: CGEventType, event: CGEvent) -> Unmanaged<CGEvent>? {
@@ -119,15 +165,32 @@ final class MouseFeatureController {
         pendingDockClick = nil
         guard preferences.enableDockClickToggle else { return false }
 
+        let frontmostApp = NSWorkspace.shared.frontmostApplication
         let points = candidatePoints(for: event)
-        guard let targetApp = dockTargetApp(at: points) else { return false }
-        guard shouldInterceptDockClick(for: targetApp) else {
-            logDebug("Dock click passed through for \(targetApp.localizedName ?? "unknown")")
+        guard isNearDock(points: points) else {
+            logDebug("Dock click ignored outside Dock points=\(points.map { "\(Int($0.x)),\(Int($0.y))" }.joined(separator: ";"))")
             return false
         }
 
-        pendingDockClick = PendingDockClick(app: targetApp, startedAt: CFAbsoluteTimeGetCurrent())
-        logDebug("Dock click captured for \(targetApp.localizedName ?? "unknown")")
+        let startedAt = CFAbsoluteTimeGetCurrent()
+        let targetApp = dockTargetApp(at: points)
+        let targetName = targetApp?.localizedName ?? "none"
+        let frontmostName = frontmostApp?.localizedName ?? "none"
+        PerformanceLog.logIfSlow(
+            logger,
+            operation: "dockHitTest",
+            start: startedAt,
+            thresholdMs: 35,
+            details: "target=\(targetName) frontmost=\(frontmostName)"
+        )
+
+        guard let targetApp else { return false }
+        guard shouldHideDockTarget(targetApp, frontmostApp: frontmostApp) else {
+            logDebug("Dock click passed through for \(targetName) frontmost=\(frontmostName)")
+            return false
+        }
+        pendingDockClick = PendingDockClick(app: targetApp, startedAt: startedAt)
+        logDebug("Dock click captured for \(targetName) frontmost=\(frontmostName)")
         return true
     }
 
@@ -137,7 +200,7 @@ final class MouseFeatureController {
             return false
         }
 
-        guard let pendingDockClick else {
+        guard let click = pendingDockClick else {
             return false
         }
         self.pendingDockClick = nil
@@ -148,19 +211,30 @@ final class MouseFeatureController {
             return true
         }
 
-        guard now - pendingDockClick.startedAt < 1.2 else {
+        guard now - click.startedAt < 1.2 else {
             logDebug("Dock click ignored because press duration was too long")
             return true
         }
 
         lastDockToggleTime = now
-        toggle(app: pendingDockClick.app)
-        logDebug("Dock toggle triggered for \(pendingDockClick.app.localizedName ?? "unknown")")
+        DispatchQueue.main.async { [weak self] in
+            self?.hide(app: click.app)
+        }
+        logDebug("Dock hide triggered for \(click.app.localizedName ?? "unknown")")
         return true
     }
 
-    private func shouldInterceptDockClick(for app: NSRunningApplication) -> Bool {
-        app.isActive && hasVisibleWindow(app: app)
+    private func shouldHideDockTarget(_ targetApp: NSRunningApplication, frontmostApp: NSRunningApplication?) -> Bool {
+        guard let frontmostApp, !targetApp.isHidden else { return false }
+        if targetApp.processIdentifier == frontmostApp.processIdentifier {
+            return true
+        }
+        if let targetBundle = targetApp.bundleIdentifier,
+           let frontmostBundle = frontmostApp.bundleIdentifier,
+           targetBundle == frontmostBundle {
+            return true
+        }
+        return false
     }
 
     private func isChrome(_ app: NSRunningApplication) -> Bool {
@@ -187,6 +261,18 @@ final class MouseFeatureController {
     }
 
     private func frontWindowBounds(for pid: pid_t) -> CGRect? {
+        let start = CFAbsoluteTimeGetCurrent()
+        var result: CGRect?
+        defer {
+            PerformanceLog.logIfSlow(
+                logger,
+                operation: "chromeFrontWindowBounds",
+                start: start,
+                thresholdMs: 20,
+                details: "pid=\(pid) found=\(result != nil)"
+            )
+        }
+
         let options: CGWindowListOption = [.optionOnScreenOnly, .excludeDesktopElements]
         guard let list = CGWindowListCopyWindowInfo(options, kCGNullWindowID) as? [[String: Any]] else {
             return nil
@@ -208,7 +294,8 @@ final class MouseFeatureController {
             let width = boundsDict["Width"] as? CGFloat ?? 0
             let height = boundsDict["Height"] as? CGFloat ?? 0
             guard width > 100, height > 100 else { continue }
-            return CGRect(x: x, y: y, width: width, height: height)
+            result = CGRect(x: x, y: y, width: width, height: height)
+            return result
         }
         return nil
     }
@@ -223,19 +310,21 @@ final class MouseFeatureController {
         keyUp?.post(tap: .cghidEventTap)
     }
 
-    private func candidatePoints(for event: CGEvent) -> [CGPoint] {
-        var points = [event.location, NSEvent.mouseLocation]
-        if let mainHeight = NSScreen.screens.map(\.frame.maxY).max() {
-            points.append(CGPoint(x: event.location.x, y: mainHeight - event.location.y))
+    private func isNearDock(points: [CGPoint]) -> Bool {
+        for screen in NSScreen.screens {
+            let bottomMargin: CGFloat = 120
+            for point in points {
+                if point.x >= screen.frame.minX, point.x <= screen.frame.maxX,
+                   point.y >= screen.frame.maxY - bottomMargin, point.y <= screen.frame.maxY {
+                    return true
+                }
+            }
         }
+        return false
+    }
 
-        var seen = Set<String>()
-        return points.filter { point in
-            let key = "\(Int(point.x))-\(Int(point.y))"
-            if seen.contains(key) { return false }
-            seen.insert(key)
-            return true
-        }
+    private func candidatePoints(for event: CGEvent) -> [CGPoint] {
+        [event.location]
     }
 
     private func dockTargetApp(at points: [CGPoint]) -> NSRunningApplication? {
@@ -316,43 +405,8 @@ final class MouseFeatureController {
             .trimmingCharacters(in: .whitespacesAndNewlines) ?? ""
     }
 
-    private func toggle(app: NSRunningApplication) {
-        if app.isActive && hasVisibleWindow(app: app) {
-            switch preferences.dockClickMode {
-            case .hide:
-                app.hide()
-            case .minimize:
-                minimizeWindows(app: app)
-            }
-            return
-        }
-
-        app.unhide()
-        restoreFirstMinimizedWindow(app: app)
-        app.activate(options: [.activateIgnoringOtherApps])
-    }
-
-    private func hasVisibleWindow(app: NSRunningApplication) -> Bool {
-        guard !app.isHidden else { return false }
-        return AXHelpers.windows(forPID: app.processIdentifier).contains { window in
-            !AXHelpers.boolAttribute(window, kAXMinimizedAttribute)
-        }
-    }
-
-    private func minimizeWindows(app: NSRunningApplication) {
-        for window in AXHelpers.windows(forPID: app.processIdentifier) {
-            AXUIElementSetAttributeValue(window, kAXMinimizedAttribute as CFString, kCFBooleanTrue)
-        }
-    }
-
-    private func restoreFirstMinimizedWindow(app: NSRunningApplication) {
-        for window in AXHelpers.windows(forPID: app.processIdentifier) {
-            if AXHelpers.boolAttribute(window, kAXMinimizedAttribute) {
-                AXUIElementSetAttributeValue(window, kAXMinimizedAttribute as CFString, kCFBooleanFalse)
-                AXUIElementPerformAction(window, kAXRaiseAction as CFString)
-                return
-            }
-        }
+    private func hide(app: NSRunningApplication) {
+        app.hide()
     }
 
     private func enableEventTap() {
@@ -362,7 +416,6 @@ final class MouseFeatureController {
     }
 
     private func logDebug(_ message: String) {
-        guard preferences.enableDebugLogging else { return }
-        logger.info("\(message, privacy: .public)")
+        PerformanceLog.logDebug(logger, enabled: preferences.enableDebugLogging, message)
     }
 }

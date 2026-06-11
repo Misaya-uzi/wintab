@@ -2,6 +2,8 @@ import ApplicationServices
 import Foundation
 
 enum AXHelpers {
+    private static let messagingTimeout: Float = 0.35
+
     static func attribute(_ element: AXUIElement, _ name: String) -> CFTypeRef? {
         var value: CFTypeRef?
         let result = AXUIElementCopyAttributeValue(element, name as CFString, &value)
@@ -26,7 +28,12 @@ enum AXHelpers {
 
     static func windows(forPID pid: pid_t) -> [AXUIElement] {
         let appElement = AXUIElementCreateApplication(pid)
+        AXUIElementSetMessagingTimeout(appElement, messagingTimeout)
         guard let value = attribute(appElement, kAXWindowsAttribute) else { return [] }
-        return value as? [AXUIElement] ?? []
+        let windows = value as? [AXUIElement] ?? []
+        for window in windows {
+            AXUIElementSetMessagingTimeout(window, messagingTimeout)
+        }
+        return windows
     }
 }

@@ -3,14 +3,15 @@ import Foundation
 
 final class PreferencesStore {
     static let blacklistDidChange = Notification.Name("WinTabBlacklistDidChange")
+    static let whitelistDidChange = Notification.Name("WinTabWhitelistDidChange")
     static let settingsDidChange = Notification.Name("WinTabSettingsDidChange")
 
     private let defaults: UserDefaults
     private let blacklistKey = "blacklistedAppKeys"
+    private let whitelistKey = "whitelistedAppKeys"
     private let winTabSwitchingKey = "enableWinTabSwitching"
     private let chromeRightClickKey = "enableChromeRightClickClosing"
     private let dockClickToggleKey = "enableDockClickToggle"
-    private let dockModeKey = "dockClickMode"
     private let debugLoggingKey = "enableDebugLogging"
     private let builtInBlacklist: Set<String> = [
         "bundle:com.sunshine.wintab"
@@ -22,6 +23,26 @@ final class PreferencesStore {
 
     var blacklistedAppKeys: Set<String> {
         Set(defaults.stringArray(forKey: blacklistKey) ?? [])
+    }
+
+    var whitelistedAppKeys: Set<String> {
+        Set(defaults.stringArray(forKey: whitelistKey) ?? [])
+    }
+
+    func isWhitelisted(bundleIdentifier: String) -> Bool {
+        whitelistedAppKeys.contains("bundle:\(bundleIdentifier)")
+    }
+
+    func setWhitelisted(bundleIdentifier: String, isWhitelisted: Bool) {
+        var keys = whitelistedAppKeys
+        let key = "bundle:\(bundleIdentifier)"
+        if isWhitelisted {
+            keys.insert(key)
+        } else {
+            keys.remove(key)
+        }
+        defaults.set(Array(keys).sorted(), forKey: whitelistKey)
+        NotificationCenter.default.post(name: Self.whitelistDidChange, object: self)
     }
 
     var enableWinTabSwitching: Bool {
@@ -44,9 +65,9 @@ final class PreferencesStore {
         set { set(newValue, forKey: debugLoggingKey) }
     }
 
-    var dockClickMode: DockClickMode {
-        get { DockClickMode(rawValue: defaults.string(forKey: dockModeKey) ?? "") ?? .hide }
-        set { set(newValue.rawValue, forKey: dockModeKey) }
+    func isBlacklisted(bundleIdentifier: String) -> Bool {
+        let key = "bundle:\(bundleIdentifier)"
+        return builtInBlacklist.contains(key) || blacklistedAppKeys.contains(key)
     }
 
     func isBlacklisted(app: NSRunningApplication, appName: String? = nil) -> Bool {
@@ -103,6 +124,31 @@ final class PreferencesStore {
         return keys
     }
 
+    var whitelistedBundleIDs: [String] {
+        whitelistedAppKeys.compactMap { key in
+            let bid = key.replacingOccurrences(of: "bundle:", with: "")
+            return bid.isEmpty ? nil : bid
+        }
+    }
+
+    func removeAllWhitelist() {
+        defaults.set([] as [String], forKey: whitelistKey)
+        NotificationCenter.default.post(name: Self.whitelistDidChange, object: self)
+    }
+
+    func removeWhitelistedAppsNotInstalled() -> Int {
+        let before = whitelistedAppKeys
+        let after = before.filter { key in
+            let bid = key.replacingOccurrences(of: "bundle:", with: "")
+            return NSWorkspace.shared.urlForApplication(withBundleIdentifier: bid) != nil
+        }
+        defaults.set(Array(after).sorted(), forKey: whitelistKey)
+        if before != after {
+            NotificationCenter.default.post(name: Self.whitelistDidChange, object: self)
+        }
+        return before.count - after.count
+    }
+
     func displayName(for key: String) -> String {
         key
             .replacingOccurrences(of: "bundle:", with: "")
@@ -128,9 +174,4 @@ final class PreferencesStore {
         defaults.set(value, forKey: key)
         NotificationCenter.default.post(name: Self.settingsDidChange, object: self)
     }
-}
-
-enum DockClickMode: String {
-    case hide
-    case minimize
 }

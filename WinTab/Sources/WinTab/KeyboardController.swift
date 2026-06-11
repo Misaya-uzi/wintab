@@ -135,12 +135,20 @@ final class KeyboardController {
             return
         }
 
+        let start = CFAbsoluteTimeGetCurrent()
         let windows = enumerator.currentDesktopWindows()
         guard !windows.isEmpty else { return }
         panel.show(windows: windows)
         if reverse {
             panel.moveSelection(by: -2)
         }
+        PerformanceLog.logIfSlow(
+            logger,
+            operation: "openSwitcher",
+            start: start,
+            thresholdMs: 80,
+            details: "windows=\(windows.count) reverse=\(reverse)"
+        )
     }
 
     private func commitSelection(releaseTime: CFAbsoluteTime) {
